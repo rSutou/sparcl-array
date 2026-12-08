@@ -25,6 +25,8 @@ effectHooks =
         , (nameUnunitE, effectUnunitE)
         , (nameInvertE, effectInvertE)
         , (namePinE, effectPinE)
+        , (nameUnsafeLiftE, effectUnsafeLiftE)
+        , (nameUnliftE, effectUnliftE)
         ]
     ]
 
@@ -198,3 +200,23 @@ effectPinE dict = do
     let h' = VFun $ \s -> local (const lvl) $ applyV h s
     a2 <- applyV pin h'
     compV comp a01 a2
+
+-- | unsafeLiftE : arr a b -> rev a -o m b
+effectUnsafeLiftE :: Value -> Eval Value
+effectUnsafeLiftE dict = do
+  let ArrowMethods{amArr = arr, amComp = comp} = arrowMethods dict
+  return $ VFun $ \t -> return $ VFun $ \rx -> do
+    ax <- resArr arr rx
+    compV comp ax t
+
+-- | unliftE : (rev a -o m b) -> arr a b
+effectUnliftE :: Value -> Eval Value
+effectUnliftE dict = do
+  let ArrowMethods{amArr = arr, amComp = comp} = arrowMethods dict
+  return $ VFun $ \f -> do
+    newAddr $ \addr -> do
+      g <- applyV f (VRes (lookupHeap addr) (return . singletonHeap addr))
+      let vf va = return $ VHeap $ singletonHeap addr va
+      let vb vh = lookupHeap addr (unHeap vh)
+      a0 <- arrV arr vf vb
+      compV comp a0 g

@@ -1362,9 +1362,6 @@ inferTopDecls decls dataDecls typeDecls classDecls instDecls0 effectDecls extern
             instClasses = [c | (_, _, c) <- insts]
             instTable = M.fromListWith M.union [(c, M.singleton x ty) | (_, (x, ty), c) <- insts]
 
-        imported <- asks tcInstEnv
-        checkOverlaps imported [(x, ty, l, c) | (Loc l _, (x, ty), c) <- insts]
-
         externalTys <- forM externals $ \(Loc l (x, lty)) -> atLoc l $ do
           ty <- convertWrittenTy lty
           checkClassTypesAt (location lty) ty
@@ -1380,6 +1377,12 @@ inferTopDecls decls dataDecls typeDecls classDecls instDecls0 effectDecls extern
               mergeInstTable
                 (M.fromListWith M.union [(teClass e, M.singleton (teName e) (teType e)) | e <- effectInsts])
                 instTable
+
+        -- the generated instances first, so that an overlap is reported at a declared one
+        imported <- asks tcInstEnv
+        checkOverlaps imported $
+          [(teName e, teType e, NoLoc, teClass e) | e <- effectInsts]
+            ++ [(x, ty, l, c) | (Loc l _, (x, ty), c) <- insts]
 
         withClassesAndInstances M.empty allInstTable $
           withVars (methodTys ++ instTys ++ effectInstTys ++ externalTys) $ do
@@ -1604,21 +1607,22 @@ checkEffectDecl r vs hs t us = do
     pin <- maybe (search locals (TyCon nameClassInternalPinnableArrowR [tSk])) (pure . Just) (listedOf nameClassInternalPinnableArrowR)
 
     let effectInst = effectInstName r nameClassEffectR
-        gen c sups e =
+        gen c args sups e =
           TypedEffectInstance
             { teName = effectInstName r c
-            , teType = forAllTy (foldr (TyInstFun . snd) (TyCon c [TyCon r (map TyVar vs)]) hs)
+            , teType = forAllTy (foldr (TyInstFun . snd) (TyCon c (TyCon r (map TyVar vs) : args)) hs)
             , teClass = c
             , teLocals = locals
             , teSupers = sups
             , teArrow = e
             }
     pure $
-      gen nameClassEffectR [] arrow
-        : [gen nameClassInvertibleEffectR [effectInst] e | Just e <- [inv]]
-        ++ [gen nameClassPinnableEffectR [effectInst] e | Just e <- [pin]]
+      gen nameClassEffectR [] [] arrow
+        : gen nameClassUnliftableEffectR [t] [effectInst] arrow
+        : [gen nameClassInvertibleEffectR [] [effectInst] e | Just e <- [inv]]
+        ++ [gen nameClassPinnableEffectR [] [effectInst] e | Just e <- [pin]]
   where
-    effectClasses = [nameClassEffectR, nameClassInvertibleEffectR, nameClassPinnableEffectR]
+    effectClasses = [nameClassEffectR, nameClassUnliftableEffectR, nameClassInvertibleEffectR, nameClassPinnableEffectR]
     arrowClasses = [nameClassInternalArrowR, nameClassInternalInvertibleArrowR, nameClassInternalPinnableArrowR]
 
     forAllTy ty
