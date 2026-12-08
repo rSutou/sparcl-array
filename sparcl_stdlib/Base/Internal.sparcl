@@ -1,0 +1,18 @@
+-- Arrows over the contents of rev, from which effect declarations build
+-- effects.
+
+module Base.Internal where
+
+class InternalArrowR arr where
+  sig internalArr : (a -> b) -> (b -> a) -> arr a b
+  sig internalComp : arr a b -> arr b c -> arr a c
+  sig internalFirst : arr a b -> arr (a, x) (b, x)
+end
+
+class InternalInvertibleArrowR arr extends InternalArrowR arr where
+  sig internalInvert : arr a b -> arr b a
+end
+
+class InternalPinnableArrowR arr extends InternalArrowR arr where
+  sig internalPin : (s -> arr a b) -> arr (s, a) (s, b)
+end

@@ -80,6 +80,36 @@ def delete eq c = invertE (\(rev ()) -> const eq c)
 ```
 
 
+The standard module `Base.Internal`
+-----------------------------------
+
+`Base.Internal` is the file `sparcl_stdlib/Base/Internal.sparcl`.
+Unlike `Base`, it is not imported implicitly: it declares the classes of arrows over the contents of `rev` from which an effect over `rev` is implemented, and only modules implementing effects need them.
+
+```
+class InternalArrowR arr where
+  sig internalArr : (a -> b) -> (b -> a) -> arr a b
+  sig internalComp : arr a b -> arr b c -> arr a c
+  sig internalFirst : arr a b -> arr (a, x) (b, x)
+end
+
+class InternalInvertibleArrowR arr extends InternalArrowR arr where
+  sig internalInvert : arr a b -> arr b a
+end
+
+class InternalPinnableArrowR arr extends InternalArrowR arr where
+  sig internalPin : (s -> arr a b) -> arr (s, a) (s, b)
+end
+```
+
+* `internalArr` makes an arrow from a function and its inverse; that they are inverse is not checked, as for `lift`.
+* `internalComp` composes arrows, and `internalFirst` applies an arrow to the first component of a pair.
+* `internalInvert` inverts an arrow; `internalPin` chooses the arrow applied to the second component by the value of the first, as `pin` does.
+
+`Examples/EffectArrowBij.sparcl` implements them by pairs of functions (forward and backward) and evaluates some arrows.
+An effect declaration makes an effect over `rev` from instances of these classes; see `notes/Effect.md`.
+
+
 Implementation
 --------------
 

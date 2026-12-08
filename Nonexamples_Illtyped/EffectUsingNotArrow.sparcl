@@ -1,0 +1,9 @@
+-- It is intentional that this program causes a type error.
+-- An expression after using must be an instance of an arrow class of
+-- Base.Internal.
+
+import Base.Internal
+
+data Bij a b = Bij (a -> b) (b -> a)
+
+effect R via Bij using eqInt

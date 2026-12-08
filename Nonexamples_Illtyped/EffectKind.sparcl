@@ -1,0 +1,17 @@
+-- It is intentional that this program causes a type error.
+-- An effect without parameters has kind Type -> Type, so R alone is not a type.
+
+import Base.Internal
+
+data Bij a b = Bij (a -> b) (b -> a)
+
+instance InternalArrowR Bij where
+    def internalArr f g = Bij f g
+    def internalComp (Bij f g) (Bij h k) = Bij (\x -> h (f x)) (\z -> g (k z))
+    def internalFirst (Bij f g) = Bij (\(a, x) -> (f a, x)) (\(b, x) -> (g b, x))
+end
+
+effect R via Bij
+
+sig f : R -> Int
+def f _ = 0
