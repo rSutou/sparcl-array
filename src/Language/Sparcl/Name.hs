@@ -219,6 +219,12 @@ nameBindR = nameInBase (User "bindR")
 nameInvertE = nameInBase (User "invertE")
 namePinE = nameInBase (User "pinE")
 
+-- | The class relating an effect to its arrow, and its methods.
+nameClassUnliftableEffectR, nameUnsafeLiftE, nameUnliftE :: Name
+nameClassUnliftableEffectR = nameInBase (User "UnliftableEffectR")
+nameUnsafeLiftE = nameInBase (User "unsafeLiftE")
+nameUnliftE = nameInBase (User "unliftE")
+
 baseInternalModule :: ModuleName
 baseInternalModule = ModuleName "Base.Internal"
 

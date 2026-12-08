@@ -1,0 +1,17 @@
+-- It is intentional that this program causes a type error.
+-- Two instances of UnliftableEffectR for rev: the arrow of rev is not
+-- determined.
+
+data Bij a b = Bij (a -> b) (b -> a)
+
+data Bij2 a b = Bij2 (a -> b) (b -> a)
+
+instance UnliftableEffectR rev Bij where
+    def unsafeLiftE (Bij f g) = lift f g
+    def unliftE h = let (f, g) <- unlift h in Bij f g
+end
+
+instance UnliftableEffectR rev Bij2 where
+    def unsafeLiftE (Bij2 f g) = lift f g
+    def unliftE h = let (f, g) <- unlift h in Bij2 f g
+end

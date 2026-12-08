@@ -10,13 +10,15 @@ module Language.Sparcl.Typing.Instance (
   makeInstGoal,
   normTy,
   maxSearchDepth,
+  splitClassArgs,
+  instancesOverlap,
   -- for the unit tests
   V (..),
   Sub,
   unifyPure,
 ) where
 
-import Control.Monad (foldM, forM, unless)
+import Control.Monad (foldM, forM, unless, zipWithM_)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Reader (asks)
 import Data.IORef (newIORef, readIORef, writeIORef)
@@ -122,6 +124,42 @@ applySub s = substTy [(v, resolve t) | (VB v, t) <- s]
 hasMetas :: Ty -> Bool
 hasMetas = not . null . metaTyVars
 
+-- * Output parameters
+
+-- | The positions of the output parameters of a class: search does not match
+--   them but determines them from the instance found.
+classOutParams :: Name -> [Int]
+classOutParams c
+  | c == nameClassUnliftableEffectR = [1]
+  | otherwise = []
+
+-- | The input and the output arguments of a class application.
+splitClassArgs :: Name -> [Ty] -> ([Ty], [Ty])
+splitClassArgs c ts =
+  let os = classOutParams c
+      its = zip [0 :: Int ..] ts
+  in  ([t | (i, t) <- its, i `notElem` os], [t | (i, t) <- its, i `elem` os])
+
+-- | A class application without its output arguments, as search matches it.
+inputPart :: Ty -> Ty
+inputPart (TyCon c ts) = TyCon c (fst (splitClassArgs c ts))
+inputPart t = t
+
+outputArgs :: Ty -> [Ty]
+outputArgs (TyCon c ts) = snd (splitClassArgs c ts)
+outputArgs _ = []
+
+-- | Whether the heads of two instance types (of a class with output
+--   parameters) match a common goal.
+instancesOverlap :: Ty -> Ty -> TC Bool
+instancesOverlap ty1 ty2 = do
+  tbl <- asks tcTyEnv
+  (vs1, _, hd1) <- splitInstTy <$> normTy ty1
+  (vs2, _, hd2) <- splitInstTy <$> normTy ty2
+  sks <- mapM newSkolemTyVar vs2
+  let hd2' = substTy (zip vs2 (map TyVar sks)) hd2
+  pure $ isJust $ unifyPure tbl (vs1 ++ sks) False (inputPart hd1) (inputPart hd2')
+
 -- * Candidates
 
 -- | The local instances and their superclasses, in order of preference.
@@ -177,28 +215,39 @@ searchTy _ depth ty
 searchTy g depth ty@(TyCon c _) = do
   (locals, cut) <- localCandidates (maxSearchDepth - depth) (instGoalLocals g)
   tbl <- asks tcTyEnv
-  let matching = [e | (lt, e) <- locals, isJust (unifyPure tbl [] False lt ty)]
-      unifiable = [() | (lt, _) <- locals, isJust (unifyPure tbl [] True lt ty)]
+  let matching = [(lt, e) | (lt, e) <- locals, isJust (unifyPure tbl [] False (inputPart lt) key)]
+      unifiable = [() | (lt, _) <- locals, isJust (unifyPure tbl [] True (inputPart lt) key)]
   case matching of
-    e : _ -> pure (SFound e [])
+    (lt, e) : _ -> do
+      determineOutputs lt
+      pure (SFound e [])
     []
       | not (null unifiable) -> pure SStuck
       | otherwise -> globals cut
   where
+    key = inputPart ty
+
+    determineOutputs found = atInstGoal g $ zipWithM_ unify (outputArgs ty) (outputArgs found)
+
     globals cut = do
       ienv <- asks tcInstEnv
       tbl <- asks tcTyEnv
       cands <- forM (maybe [] M.toList (M.lookup c ienv)) $ \(x, ity) -> do
         ity' <- normTy ity
         pure (x, ity, splitInstTy ity')
-      let us = [cand | cand@(_, _, (vs, _, hd)) <- cands, isJust (unifyPure tbl vs True hd ty)]
+      let us = [cand | cand@(_, _, (vs, _, hd)) <- cands, isJust (unifyPure tbl vs True (inputPart hd) key)]
       case us of
         [] -> pure (if cut then STooDeep ty else SNoInstance ty)
-        [(x, ity, (vs, hs, hd))] -> case unifyPure tbl vs False hd ty of
+        [(x, ity, (vs, hs, hd))] -> case unifyPure tbl vs False (inputPart hd) key of
           Nothing -> pure SStuck
-          Just s -> commit x ity (map (applySub s) hs)
+          Just s -> do
+            r <- commit x ity (map (applySub s) hs)
+            case r of
+              SFound {} -> determineOutputs (applySub s hd)
+              _ -> pure ()
+            pure r
         _
-          | hasMetas ty -> pure SStuck
+          | hasMetas key -> pure SStuck
           | otherwise -> pure (SAmbiguous ty [x | (x, _, _) <- us])
 
     commit x ity hs = do
@@ -258,16 +307,29 @@ data Unsolved
   | -- | report as errors (the flag: the definition has a signature)
     ReportAtTopLevel Bool
 
+-- | Solves the goals, and retries the ones left while solving binds their metas
+--   (an output parameter found by search can determine another goal).
 solveInstGoals :: Unsolved -> [InstGoal] -> TC ()
-solveInstGoals policy = mapM_ solveOne
+solveInstGoals policy = loop
   where
+    loop gs = do
+      stuck <- concat <$> mapM solveOne gs
+      changed <- or <$> mapM (\(g, ty) -> (/= ty) <$> normTy (instGoalTy g)) stuck
+      if changed
+        then loop (map fst stuck)
+        else mapM_ (unsolved . fst) stuck
+
+    withTy g = do
+      ty <- normTy (instGoalTy g)
+      pure (g, ty)
+
     solveOne g = do
       r <- searchInstGoal g
       case r of
         SFound e gs -> do
           liftIO $ writeIORef (instGoalRef g) (Just e)
-          mapM_ unsolved gs
-        SStuck -> unsolved g
+          mapM withTy gs
+        SStuck -> (: []) <$> withTy g
         SNoInstance ty -> do
           gen <- wouldBeGeneralized ty
           atInstGoal g $
@@ -275,8 +337,9 @@ solveInstGoals policy = mapM_ solveOne
               case policy of
                 ReportAtTopLevel False | gen -> CannotInferInstArg ty
                 _ -> NoInstance ty
-        SAmbiguous ty ns -> atInstGoal g $ reportError (AmbiguousInstances ty ns)
-        STooDeep ty -> atInstGoal g $ reportError (InstSearchTooDeep ty)
+          pure []
+        SAmbiguous ty ns -> atInstGoal g (reportError (AmbiguousInstances ty ns)) >> pure []
+        STooDeep ty -> atInstGoal g (reportError (InstSearchTooDeep ty)) >> pure []
 
     unsolved g = case policy of
       PostponeOutward -> addInstGoals [g]

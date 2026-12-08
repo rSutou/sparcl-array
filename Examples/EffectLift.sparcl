@@ -1,0 +1,55 @@
+-- UnliftableEffectR: the instance for rev, with pairs of functions as its
+-- arrow, and the arrow determined by the effect.
+
+import Base.Internal
+
+data Bij a b = Bij (a -> b) (b -> a)
+
+sig fwdB : Bij a b -> a -> b
+def fwdB (Bij f _) = f
+
+sig bwdB : Bij a b -> b -> a
+def bwdB (Bij _ g) = g
+
+instance InternalArrowR Bij where
+    def internalArr f g = Bij f g
+    def internalComp (Bij f g) (Bij h k) = Bij (\x -> h (f x)) (\z -> g (k z))
+    def internalFirst (Bij f g) = Bij (\(a, x) -> (f a, x)) (\(b, x) -> (g b, x))
+end
+
+instance UnliftableEffectR rev Bij where
+    def unsafeLiftE (Bij f g) = lift f g
+    def unliftE h = let (f, g) <- unlift h in Bij f g
+end
+
+sig incR : rev Int -o rev Int
+def incR = lift (\x -> x + 1) (\y -> y - 1)
+
+-- The arrow Bij is found from rev, before generalization.
+def incB = unliftE incR
+
+-- The goal InternalArrowR ?arr is solved after Bij is found for ?arr.
+def incTwice = internalComp (unliftE incR) (unliftE incR)
+
+-- The arrow is found from the local instance.
+sig roundTrip : {{UnliftableEffectR m arr}} -> (rev a -o m b) -> rev a -o m b
+def roundTrip f = unsafeLiftE (unliftE f)
+
+sig swapR : rev (a, b) -o rev (b, a)
+def swapR (rev* (x, y)) = pureR (rev (y, x))
+
+def t1 = fwdB incB 10
+def t2 = bwdB incB 10
+def t3 = fwdB incTwice 10
+def t4 = fwdB (unliftE (roundTrip incR)) 10
+def t5 = fwdB (unliftE swapR) (1, True)
+def t6 = bwdB (unliftE (roundTrip swapR)) (True, 1)
+
+-- Expected values
+
+def t1' = 11
+def t2' = 9
+def t3' = 12
+def t4' = 11
+def t5' = (True, 1)
+def t6' = (1, True)

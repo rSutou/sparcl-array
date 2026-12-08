@@ -1352,6 +1352,7 @@ inferTopDecls decls dataDecls typeDecls classDecls instDecls0 effectDecls extern
             checkClassTypes ty
             checkClassApp hd
             checkInstVars ty hd
+            checkOutParamVars hd
           pure $ case hd of
             TyCon c _ -> Just (d, (x, ty), c)
             _ -> Nothing
@@ -1360,6 +1361,9 @@ inferTopDecls decls dataDecls typeDecls classDecls instDecls0 effectDecls extern
             instTys = [xt | (_, xt, _) <- insts]
             instClasses = [c | (_, _, c) <- insts]
             instTable = M.fromListWith M.union [(c, M.singleton x ty) | (_, (x, ty), c) <- insts]
+
+        imported <- asks tcInstEnv
+        checkOverlaps imported [(x, ty, l, c) | (Loc l _, (x, ty), c) <- insts]
 
         externalTys <- forM externals $ \(Loc l (x, lty)) -> atLoc l $ do
           ty <- convertWrittenTy lty
@@ -1494,6 +1498,33 @@ inferTopDecls decls dataDecls typeDecls classDecls instDecls0 effectDecls extern
             reportError $
               InstVarNotInHead v hd
       _ -> pure ()
+
+    checkOutParamVars hd = case hd of
+      TyCon c ts -> do
+        let (ins, outs) = splitClassArgs c ts
+            inVars = concatMap freeTyVars ins :: [TyVar]
+        forM_ (nub (concatMap freeTyVars outs)) $ \v ->
+          unless (v `elem` inVars) $
+            reportError $
+              OutParamVarNotInInputs v hd
+      _ -> pure ()
+
+    -- Instances of a class with output parameters must not overlap: search
+    -- commits to the instance matching the other arguments.
+    checkOverlaps imported own =
+      forM_ (zip [0 :: Int ..] own) $ \(i, (x, ty, l, c)) -> do
+        hd <- instHead ty
+        case hd of
+          TyCon _ ts | not (null (snd (splitClassArgs c ts))) -> do
+            let others =
+                  [(y, t) | (j, (y, t, _, c')) <- zip [0 ..] own, j < i, c' == c]
+                    ++ maybe [] M.toList (M.lookup c imported)
+            ys <- filterM (\(_, t) -> instancesOverlap ty t) others
+            unless (null ys) $
+              atLoc l $
+                reportError $
+                  OverlappingInstances hd (x : map fst ys)
+          _ -> pure ()
 
 -- | The type and the Core form of a constructor of data type @n@ with parameters @vs@.
 conTyOf :: Name -> [TyVar] -> ConK -> TC (Name, ConTy, (Name, [Name], [TyConstraint], [Ty]))
