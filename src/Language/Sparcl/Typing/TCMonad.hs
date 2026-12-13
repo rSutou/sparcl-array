@@ -342,17 +342,18 @@ type ConEnv = Map Name ConTy
 
 data ClassInfo = ClassInfo
   { ciParams :: ![TyVar]
+  , ciOutParams :: ![Int] -- positions of the output parameters
   , ciSupers :: ![Ty]
   , ciMethods :: ![(Name, Ty)]
   , ciDefaults :: ![Name] -- methods with a default implementation
   }
 
 instance Pretty ClassInfo where
-  ppr (ClassInfo ps sups ms ds) =
+  ppr (ClassInfo ps os sups ms ds) =
     D.braces $
       D.align $
         D.vsep
-          [ D.text "params:" <+> D.hsep (map ppr ps)
+          [ D.text "params:" <+> D.hsep [if i `elem` os then D.parens (D.text "out" <+> ppr p) else ppr p | (i, p) <- zip [0 ..] ps]
           , D.text "supers:" <+> D.hsep (D.punctuate D.comma (map ppr sups))
           , D.text "methods:" <+> D.align (D.vsep [ppr m <+> D.colon <+> ppr t | (m, t) <- ms])
           , D.text "defaults:" <+> D.hsep (map ppr ds)

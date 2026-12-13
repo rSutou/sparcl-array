@@ -120,7 +120,7 @@ Running computations
 `Base` declares the class relating an effect to its arrow:
 
 ```
-class LiftableEffectR m arr extends EffectR m where
+class LiftableEffectR m (out arr) extends EffectR m where
   sig liftE : arr a b -> rev a -o m b
   sig unliftE : (rev a -o m b) -> arr a b
 end
@@ -133,7 +133,7 @@ As for `lift`, what is unchecked is that the arrow is made of functions inverse 
 There is no function to run a computation of type `m a` itself, and no other means to take it apart: an effect is observed only as far as its arrow type is.
 So a module can keep an effect abstract by not exporting the constructors of its arrow type, provided that its users do not import `Base.Internal`: instances are visible regardless of import and export lists, so `internalArr` of the instance of `InternalArrowR` for the arrow type makes any arrow, which `liftE` makes a computation of the effect.
 
-The parameter `arr` is an *output parameter*: it is determined by `m`.
+The parameter `arr` is an *output parameter* (see `notes/TypeClasses.md`): it is determined by `m`.
 Instance search matches a goal `LiftableEffectR m arr` by `m` only, and unifies `arr` with the arrow of the instance found; so `unliftE f` has the type of the arrow of the effect of `f` without an annotation.
 For this, the instances of the class are restricted:
 
@@ -209,7 +209,7 @@ Implementation
 | Renaming | `Renaming.hs` | the parameters scope over the hypotheses and the type after `via`; the expressions after `using` renamed as expressions |
 | Kinds | `Typing/Typing.hs` | the kinds of `R` and of the type after `via`, inferred with the data types, synonyms and classes |
 | Type checking | `Typing/Typing.hs`, `Typing/TCMonad.hs` | the choice of the arrow instances and the types of the generated instances (`checkEffectDecls`, `TypedEffectInstance`), registered with the declared instances before the definitions are checked |
-| Output parameters | `Typing/Instance.hs`, `Typing/Typing.hs` | search by the other arguments and unification of the output ones (`classOutParams`, `searchTy`), solving repeated while it determines more types (`solveInstGoals`), the checks of instance heads and overlaps (`checkOutParamVars`, `checkOverlaps`) |
+| Output parameters | `Surface/Parser/Exp.hs`, `Surface/Syntax.hs`, `Renaming.hs`, `Typing/TCMonad.hs`, `Typing/Instance.hs`, `Typing/Typing.hs` | the parameters `(out x)` of class declarations (`ParamMode`, `ciOutParams`), search by the other arguments and unification of the output ones (`splitClassArgs`, `searchTy`), solving repeated while it determines more types (`solveInstGoals`), the checks of instance heads and overlaps (`checkOutParamVars`, `checkOverlaps`) |
 | Desugaring | `Desugar.hs`, `Name.hs` | each generated instance is a function of its instance arguments returning a dictionary whose methods are the Haskell functions applied to the dictionary of the arrow class (`desugarEffectInstance`; the names `effectInstName`, `effectHookName`) |
 | Evaluation | `EffectImpl.hs`, `Value.hs`, `Module.hs` | the methods (`effectHooks`), the resources as a value (`VResources`), and the methods among the processor's values |
 
@@ -217,6 +217,5 @@ Implementation
 Limitations
 -----------
 
-* Output parameters are fixed by the class name, for `LiftableEffectR` only; there is no syntax to declare them.
 * That the functions given to `internalArr` are inverse, and the laws of arrows, are not checked.
 * The generated instances cannot be passed explicitly, since they have no names.
