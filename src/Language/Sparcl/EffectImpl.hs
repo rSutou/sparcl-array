@@ -8,7 +8,7 @@ import qualified Data.Map as M
 
 import Language.Sparcl.Exception (cannotHappen)
 import Language.Sparcl.Name
-import Language.Sparcl.Pretty
+import Language.Sparcl.Pretty hiding ((<$>))
 import Language.Sparcl.Value
 import Control.Monad ((>=>))
 import Control.Monad.Reader (ask, local)
@@ -84,139 +84,138 @@ unHeap :: Value -> Heap
 unHeap (VHeap h) = h
 unHeap _ = cannotHappen $ text "Not a heap"
 
--- | The arrow of type @arr Heap (Heap, Heap)@ splitting the heap between two
---   computations.
+-- | The arrow of type @arr (Heap (S1 * S2)) (Heap S1, Heap S2)@ splitting the
+--   heap between two computations.
 splitHeapArr :: Value -> Eval Value
 splitHeapArr arr = arrV arr fwd bwd
   where
-    fwd vh = return $ VCon (nameTuple 2) [vh, vh]
+    fwd vh = pure $ VCon (nameTuple 2) [vh, vh]
     bwd vp = do
       let (h1, h2) = unPair vp
-      return $ VHeap $ unionHeap (unHeap h1) (unHeap h2)
+      pure $ VHeap $ unionHeap (unHeap h1) (unHeap h2)
 
--- | The arrow of type @arr Heap a@ for a value of type @rev a@.
+-- | The arrow of type @arr (Heap S) a@ for a value of type @rev a@.
 resArr :: Value -> Value -> Eval Value
-resArr arr rx = arrV arr (f . unHeap) (b >=> return . VHeap)
+resArr arr rx = arrV arr (f . unHeap) (b >=> pure . VHeap)
   where
     (f, b) = unRes rx
+
+-- | The body of unsafeLiftE.
+liftArr :: ArrowMethods -> Value -> Value -> Eval Value
+liftArr ArrowMethods{amArr = arr, amComp = comp} t rx = do
+  ax <- resArr arr rx -- arr (Heap S) a
+  compV comp ax t -- arr (Heap S) b
+
+-- | The body of unliftE.
+unliftArr :: ArrowMethods -> Value -> Eval Value
+unliftArr ArrowMethods{amArr = arr, amComp = comp} f =
+  newAddr $ \addr -> do
+    g <- applyV f (VRes (lookupHeap addr) (pure . singletonHeap addr)) -- arr (Heap {addr}) b
+    let vf va = pure $ VHeap $ singletonHeap addr va
+    let vb vh = lookupHeap addr (unHeap vh)
+    a0 <- arrV arr vf vb -- arr a (Heap {addr})
+    compV comp a0 g -- arr a b
 
 -- | pureR : rev a -o m a
 effectPureR :: Value -> Eval Value
 effectPureR dict = do
   let ArrowMethods{amArr = arr} = arrowMethods dict
-  return $ VFun $ \rx -> resArr arr rx
+  pure $ VFun $ \rx -> resArr arr rx -- arr (Heap S) a
 
 -- | bindR : m a -o (rev a -o m b) -o m b
 effectBindR :: Value -> Eval Value
 effectBindR dict = do
   let ArrowMethods{amArr = arr, amComp = comp, amFirst = first} = arrowMethods dict
-  return $ VFun $ \ma -> return $ VFun $ \k -> do
+  pure $ VFun $ \ma -> pure $ VFun $ \k -> do
     newAddr $ \addr -> do
-      a0 <- splitHeapArr arr
-      a1 <- applyV first ma
-      a01 <- compV comp a0 a1
+      a0 <- splitHeapArr arr -- arr (Heap (S1 * S2)) (Heap S1, Heap S2)
+      a1 <- applyV first ma -- arr (Heap S1, Heap S2) (a, Heap S2)
+      a01 <- compV comp a0 a1 -- arr (Heap (S1 * S2)) (a, Heap S2)
       let vf vp = do
             let (e1, e2) = unPair vp
             let h1 = singletonHeap addr e1
             let h2 = unHeap e2
-            return $ VHeap $ unionHeap h1 h2
+            pure $ VHeap $ unionHeap h1 h2
       let vb vh = do
             let h = unHeap vh
             va <- lookupHeap addr h
             let h' = removeHeap addr h
-            return $ VCon (nameTuple 2) [va, VHeap h']
-      a2 <- arrV arr vf vb
-      a02 <- compV comp a01 a2
-      a3 <- applyV k (VRes (lookupHeap addr) (return . singletonHeap addr))
-      compV comp a02 a3
+            pure $ VCon (nameTuple 2) [va, VHeap h']
+      a2 <- arrV arr vf vb -- arr (a, Heap S2) (Heap ({addr} * S2))
+      a02 <- compV comp a01 a2 -- arr (Heap (S1 * S2)) (Heap ({addr} * S2))
+      a3 <- applyV k (VRes (lookupHeap addr) (pure . singletonHeap addr)) -- arr (Heap ({addr} * S2)) b
+      compV comp a02 a3 -- arr (Heap (S1 * S2)) b
 
 -- | unpairE : rev (a, b) -o (rev a -o rev b -o m c) -o m c
 effectUnpairE :: Value -> Eval Value
 effectUnpairE dict = do
   let ArrowMethods{amArr = arr, amComp = comp} = arrowMethods dict
-  return $ VFun $ \rp -> return $ VFun $ \k -> do
+  pure $ VFun $ \rp -> pure $ VFun $ \k -> do
     let (f, b) = unRes rp
-    newAddrs 2 $ \as -> do
-      let (a1, a2) = case as of
-            [x, y] -> (x, y)
-            _ -> cannotHappen $ text "newAddrs 2"
-      k' <- applyV k (VRes (lookupHeap a1) (return . singletonHeap a1))
-      g <- applyV k' (VRes (lookupHeap a2) (return . singletonHeap a2))
+    newAddr $ \a1 -> newAddr $ \a2 -> do 
+      k' <- applyV k (VRes (lookupHeap a1) (pure . singletonHeap a1))
+      g <- applyV k' (VRes (lookupHeap a2) (pure . singletonHeap a2)) -- arr (Heap ({a1} * {a2} * S2)) c
       let vf vh = do
             let h = unHeap vh
-            (va, vb) <- unPair `fmap` f h
-            return $ VHeap $ extendHeap a2 vb $ extendHeap a1 va h
+            (va, vb) <- unPair <$> f h
+            pure $ VHeap $ extendHeap a2 vb $ extendHeap a1 va h
       let vb vh = do
             let h = unHeap vh
             va <- lookupHeap a1 h
             vb' <- lookupHeap a2 h
             hp <- b $ VCon (nameTuple 2) [va, vb']
-            return $ VHeap $ unionHeap (removesHeap as h) hp
-      fix <- arrV arr vf vb
-      compV comp fix g
+            pure $ VHeap $ unionHeap (removesHeap [a1,a2] h) hp
+      arrange <- arrV arr vf vb -- arr (Heap (S1 * S2)) (Heap ({a1} * {a2} * S2))
+      compV comp arrange g -- arr (Heap (S1 * S2)) c
 
 -- | ununitE : rev () -o m r -o m r
 effectUnunitE :: Value -> Eval Value
 effectUnunitE dict = do
   let ArrowMethods{amArr = arr, amComp = comp} = arrowMethods dict
-  return $ VFun $ \u -> return $ VFun $ \m -> do
+  pure $ VFun $ \u -> pure $ VFun $ \m -> do
     let (f, b) = unRes u
     let vf vh = do
           vu <- f (unHeap vh)
           case unUnit vu of
-            () -> return vh
+            () -> pure vh
     let vb vh = do
           hp <- b (VCon nameUnit [])
-          return $ VHeap $ unionHeap (unHeap vh) hp
-    fix <- arrV arr vf vb
-    compV comp fix m
+          pure $ VHeap $ unionHeap (unHeap vh) hp
+    arrange <- arrV arr vf vb -- arr (Heap (S1 * S2)) (Heap S2)
+    compV comp arrange m -- arr (Heap (S1 * S2)) r
 
 -- | invertE : (rev a -o m b) -> rev b -o m a
 effectInvertE :: Value -> Eval Value
 effectInvertE dict = do
-  let (ArrowMethods{amArr = arr, amComp = comp}, invert) = subclassMethods dict
-  return $ VFun $ \f -> return $ VFun $ \y -> do
-    ay <- resArr arr y
-    newAddr $ \addr -> do
-      g <- applyV f (VRes (lookupHeap addr) (return . singletonHeap addr))
-      let vf va = return $ VHeap $ singletonHeap addr va
-      let vb vh = lookupHeap addr (unHeap vh)
-      a0 <- arrV arr vf vb
-      ag <- compV comp a0 g
-      ainv <- applyV invert ag
-      compV comp ay ainv
+  let (am, invert) = subclassMethods dict
+  pure $ VFun $ \f -> pure $ VFun $ \y -> do
+    ag <- unliftArr am f -- arr a b
+    ainv <- applyV invert ag -- arr b a
+    liftArr am ainv y -- arr (Heap S) a
 
 -- | pinE : rev a -o (a -> m b) -o m (a, b)
 effectPinE :: Value -> Eval Value
 effectPinE dict = do
   let (ArrowMethods{amArr = arr, amComp = comp, amFirst = first}, pin) = subclassMethods dict
-  return $ VFun $ \x -> return $ VFun $ \h -> do
-    a0 <- splitHeapArr arr
-    ax <- resArr arr x
-    a1 <- applyV first ax
-    a01 <- compV comp a0 a1
+  pure $ VFun $ \x -> pure $ VFun $ \h -> do
+    a0 <- splitHeapArr arr -- arr (Heap (S1 * S2)) (Heap S1, Heap S2)
+    ax <- resArr arr x -- arr (Heap S1) a
+    a1 <- applyV first ax -- arr (Heap S1, Heap S2) (a, Heap S2)
+    a01 <- compV comp a0 a1 -- arr (Heap (S1 * S2)) (a, Heap S2)
     -- h s is built at the level of this application, as case does in Eval.
     lvl <- ask
-    let h' = VFun $ \s -> local (const lvl) $ applyV h s
-    a2 <- applyV pin h'
-    compV comp a01 a2
+    let h' = VFun $ \s -> local (const lvl) $ applyV h s -- a -> arr (Heap S2) b
+    a2 <- applyV pin h' -- arr (a, Heap S2) (a, b)
+    compV comp a01 a2 -- arr (Heap (S1 * S2)) (a, b)
 
 -- | unsafeLiftE : arr a b -> rev a -o m b
 effectUnsafeLiftE :: Value -> Eval Value
 effectUnsafeLiftE dict = do
-  let ArrowMethods{amArr = arr, amComp = comp} = arrowMethods dict
-  return $ VFun $ \t -> return $ VFun $ \rx -> do
-    ax <- resArr arr rx
-    compV comp ax t
+  let am = arrowMethods dict
+  pure $ VFun $ \t -> pure $ VFun $ \rx -> liftArr am t rx
 
 -- | unliftE : (rev a -o m b) -> arr a b
 effectUnliftE :: Value -> Eval Value
 effectUnliftE dict = do
-  let ArrowMethods{amArr = arr, amComp = comp} = arrowMethods dict
-  return $ VFun $ \f -> do
-    newAddr $ \addr -> do
-      g <- applyV f (VRes (lookupHeap addr) (return . singletonHeap addr))
-      let vf va = return $ VHeap $ singletonHeap addr va
-      let vb vh = lookupHeap addr (unHeap vh)
-      a0 <- arrV arr vf vb
-      compV comp a0 g
+  let am = arrowMethods dict
+  pure $ VFun $ \f -> unliftArr am f
