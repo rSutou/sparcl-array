@@ -28,7 +28,7 @@ end
 effect RB via Bij
 
 sig addRB : Int -> rev Int -o RB Int
-def addRB n = unsafeLiftE (internalArr (\x -> x + n) (\y -> y - n))
+def addRB n = liftE (internalArr (\x -> x + n) (\y -> y - n))
 
 -- pureR and unpairE
 sig swapRB : rev (a, b) -o RB (b, a)

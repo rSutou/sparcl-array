@@ -130,7 +130,7 @@ hasMetas = not . null . metaTyVars
 --   them but determines them from the instance found.
 classOutParams :: Name -> [Int]
 classOutParams c
-  | c == nameClassUnliftableEffectR = [1]
+  | c == nameClassLiftableEffectR = [1]
   | otherwise = []
 
 -- | The input and the output arguments of a class application.

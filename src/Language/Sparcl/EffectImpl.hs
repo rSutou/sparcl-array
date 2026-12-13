@@ -25,7 +25,7 @@ effectHooks =
         , (nameUnunitE, effectUnunitE)
         , (nameInvertE, effectInvertE)
         , (namePinE, effectPinE)
-        , (nameUnsafeLiftE, effectUnsafeLiftE)
+        , (nameLiftE, effectLiftE)
         , (nameUnliftE, effectUnliftE)
         ]
     ]
@@ -100,7 +100,7 @@ resArr arr rx = arrV arr (f . unResources) (b >=> pure . VResources)
   where
     (f, b) = unRes rx
 
--- | The body of unsafeLiftE.
+-- | The body of liftE.
 liftArr :: ArrowMethods -> Value -> Value -> Eval Value
 liftArr ArrowMethods{amArr = arr, amComp = comp} t rx = do
   ax <- resArr arr rx -- arr (Resources S) a
@@ -208,9 +208,9 @@ effectPinE dict = do
     a2 <- applyV pin h' -- arr (a, Resources S2) (a, b)
     compV comp a01 a2 -- arr (Resources (S1 * S2)) (a, b)
 
--- | unsafeLiftE : arr a b -> rev a -o m b
-effectUnsafeLiftE :: Value -> Eval Value
-effectUnsafeLiftE dict = do
+-- | liftE : arr a b -> rev a -o m b
+effectLiftE :: Value -> Eval Value
+effectLiftE dict = do
   let am = arrowMethods dict
   pure $ VFun $ \t -> pure $ VFun $ \rx -> liftArr am t rx
 

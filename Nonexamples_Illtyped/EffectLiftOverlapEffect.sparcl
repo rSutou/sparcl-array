@@ -1,5 +1,5 @@
 -- It is intentional that this program causes a type error.
--- The effect declaration already generates UnliftableEffectR RB Bij.
+-- The effect declaration already generates LiftableEffectR RB Bij.
 
 import Base.Internal
 
@@ -13,7 +13,7 @@ end
 
 effect RB via Bij
 
-instance UnliftableEffectR RB Bij where
-    def unsafeLiftE f = unsafeLiftE f
+instance LiftableEffectR RB Bij where
+    def liftE f = liftE f
     def unliftE f = unliftE f
 end

@@ -7,8 +7,8 @@ data Bij a b = Bij (a -> b) (b -> a)
 sig fwdB : Bij a b -> a -> b
 def fwdB (Bij f _) = f
 
-instance UnliftableEffectR rev Bij where
-    def unsafeLiftE (Bij f g) = lift f g
+instance LiftableEffectR rev Bij where
+    def liftE (Bij f g) = lift f g
     def unliftE h = let (f, g) <- unlift h in Bij f g
 end
 

@@ -64,8 +64,8 @@ class PinnableEffectR m extends EffectR m where
 end
 
 -- The arrow arr of an effect m, determined by m.
-class UnliftableEffectR m arr extends EffectR m where
-  sig unsafeLiftE : arr a b -> rev a -o m b
+class LiftableEffectR m arr extends EffectR m where
+  sig liftE : arr a b -> rev a -o m b
   sig unliftE : (rev a -o m b) -> arr a b
 end
 

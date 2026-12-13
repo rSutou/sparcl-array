@@ -1,4 +1,4 @@
--- UnliftableEffectR: the instance for rev, with pairs of functions as its
+-- LiftableEffectR: the instance for rev, with pairs of functions as its
 -- arrow, and the arrow determined by the effect.
 
 import Base.Internal
@@ -17,8 +17,8 @@ instance InternalArrowR Bij where
     def internalFirst (Bij f g) = Bij (\(a, x) -> (f a, x)) (\(b, x) -> (g b, x))
 end
 
-instance UnliftableEffectR rev Bij where
-    def unsafeLiftE (Bij f g) = lift f g
+instance LiftableEffectR rev Bij where
+    def liftE (Bij f g) = lift f g
     def unliftE h = let (f, g) <- unlift h in Bij f g
 end
 
@@ -32,8 +32,8 @@ def incB = unliftE incR
 def incTwice = internalComp (unliftE incR) (unliftE incR)
 
 -- The arrow is found from the local instance.
-sig roundTrip : {{UnliftableEffectR m arr}} -> (rev a -o m b) -> rev a -o m b
-def roundTrip f = unsafeLiftE (unliftE f)
+sig roundTrip : {{LiftableEffectR m arr}} -> (rev a -o m b) -> rev a -o m b
+def roundTrip f = liftE (unliftE f)
 
 sig swapR : rev (a, b) -o rev (b, a)
 def swapR (rev* (x, y)) = pureR (rev (y, x))

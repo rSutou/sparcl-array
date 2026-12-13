@@ -123,7 +123,7 @@ Goals of a group of definitions are solved after its bodies are checked (when mo
    Several matching global instances are an error; instances may overlap, but a goal they both match is ambiguous.
 
 Search never instantiates type variables of the goal that are still unknown.
-The exception is an output parameter of a class, which only `UnliftableEffectR` of `Base` has (see `notes/Effect.md`): search matches the other arguments only, then unifies the output arguments with those of the instance found.
+The exception is an output parameter of a class, which only `LiftableEffectR` of `Base` has (see `notes/Effect.md`): search matches the other arguments only, then unifies the output arguments with those of the instance found.
 Goals that cannot be decided are tried again while solving the others determines more of their types.
 A goal that cannot be decided yet is postponed (to the enclosing definition, for a local definition); one that stays undecided at the top level is reported as ambiguous.
 Search has a depth limit, so cyclic instance declarations are reported rather than looping.

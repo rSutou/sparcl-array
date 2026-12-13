@@ -1618,11 +1618,11 @@ checkEffectDecl r vs hs t us = do
             }
     pure $
       gen nameClassEffectR [] [] arrow
-        : gen nameClassUnliftableEffectR [t] [effectInst] arrow
+        : gen nameClassLiftableEffectR [t] [effectInst] arrow
         : [gen nameClassInvertibleEffectR [] [effectInst] e | Just e <- [inv]]
         ++ [gen nameClassPinnableEffectR [] [effectInst] e | Just e <- [pin]]
   where
-    effectClasses = [nameClassEffectR, nameClassUnliftableEffectR, nameClassInvertibleEffectR, nameClassPinnableEffectR]
+    effectClasses = [nameClassEffectR, nameClassLiftableEffectR, nameClassInvertibleEffectR, nameClassPinnableEffectR]
     arrowClasses = [nameClassInternalArrowR, nameClassInternalInvertibleArrowR, nameClassInternalPinnableArrowR]
 
     forAllTy ty
