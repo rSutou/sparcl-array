@@ -285,6 +285,7 @@ main = hspec $ do
       , ("EffectLift.sparcl", "Main", tNames 6)
       , ("EffectRun.sparcl", "Main", tNames 12)
       , ("PinLevel.sparcl", "Main", tNames 2)
+      , ("MemoryRun.sparcl", "Main", tNames 9)
       ]
       $ \(f, m, ns) ->
         loadEval tc ("./Examples" </> f) `before` checkExpected f m ns

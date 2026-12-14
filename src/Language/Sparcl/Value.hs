@@ -14,6 +14,7 @@ import Language.Sparcl.Name
 import Control.Monad (zipWithM)
 import Control.Monad.Fail
 import Control.Monad.Fix (MonadFix (..))
+import qualified Data.Vector.Mutable as MV
 import System.IO.Unsafe (unsafeInterleaveIO)
 
 data Value
@@ -22,6 +23,7 @@ data Value
   | VFun !(Value -> Eval Value)
   | VRes !(Resources -> Eval Value) !(Value -> Eval Resources)
   | VResources !Resources
+  | VHSt !HeapState
 
 newtype Eval a = MkEval (ReaderT Int IO a) deriving (Functor, Applicative, Monad, MonadReader Int, MonadFix, MonadIO)
 
@@ -59,6 +61,7 @@ instance NFData Value where
   rnf (VFun _) = ()
   rnf (VRes _ _) = ()
   rnf (VResources h) = rnf h
+  rnf (VHSt _) = ()
 
 instance Pretty Value where
   pprPrec _ (VCon c vs)
@@ -76,6 +79,7 @@ instance Pretty Value where
   pprPrec _ (VFun _) = D.text "<function>"
   pprPrec _ (VRes _ _) = D.text "<reversible computation>"
   pprPrec _ (VResources h) = pprResources h
+  pprPrec _ (VHSt hs) = pprHeapState hs
 
 -- type Eval = ReaderT Int (Either String)
 
@@ -162,3 +166,48 @@ removesResources xs heap = foldl (flip removeResources) heap xs
 
 singletonResources :: Addr -> Value -> Resources
 singletonResources = M.singleton
+
+-- * The heap of Base.Memory
+
+type HeapStateAddr = Int
+
+data HeapStateUnit
+  = HSArray !(MV.IOVector Value)
+  | HSRef !Value
+
+-- | The next address and the units by address.
+type HeapState = (HeapStateAddr, M.Map HeapStateAddr HeapStateUnit)
+
+pprHeapState :: HeapState -> Doc
+pprHeapState (_, s) =
+  D.text "<heap:" D.<+> D.align (D.fillSep (D.punctuate D.comma [pprUnit a u | (a, u) <- M.toList s])) D.<> D.text ">"
+  where
+    pprUnit a (HSArray v) = D.text "#" D.<> ppr a D.<+> D.text "array(" D.<> ppr (MV.length v) D.<> D.text ")"
+    pprUnit a (HSRef v) = D.text "#" D.<> ppr a D.<+> D.text "ref" D.<+> pprPrec 10 v
+
+emptyHeapState :: HeapState
+emptyHeapState = (0, M.empty)
+
+isEmptyHeapState :: HeapState -> Bool
+isEmptyHeapState (_, s) = M.null s
+
+singletonHeapState :: HeapStateAddr -> HeapStateUnit -> HeapState
+singletonHeapState a u = (a + 1, M.singleton a u)
+
+-- | Adds a unit at a new address. Addresses restart from 0 when the heap is
+--   empty.
+extendHeapState :: HeapStateUnit -> HeapState -> (HeapState, HeapStateAddr)
+extendHeapState u hs@(i, s)
+  | isEmptyHeapState hs = (singletonHeapState 0 u, 0)
+  | otherwise = ((i + 1, M.insert i u s), i)
+
+lookupHeapState :: HeapStateAddr -> HeapState -> Eval HeapStateUnit
+lookupHeapState a hs@(_, s) = case M.lookup a s of
+  Nothing -> rtError $ D.text "Undefined address" D.<+> D.text "#" D.<> ppr a D.<+> D.text "in" D.<+> pprHeapState hs
+  Just u -> pure u
+
+updateHeapState :: HeapStateAddr -> HeapStateUnit -> HeapState -> HeapState
+updateHeapState a u (i, s) = (i, M.insert a u s)
+
+removeHeapState :: HeapStateAddr -> HeapState -> HeapState
+removeHeapState a (i, s) = (i, M.delete a s)

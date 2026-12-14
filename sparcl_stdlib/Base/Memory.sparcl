@@ -1,0 +1,55 @@
+-- A monad Mem over a hidden heap, and its reversible version MemR.
+-- Declarations marked external are implemented by the processor.
+
+module Base.Memory (Mem, runMem, MemBij, fwdMem, bwdMem, MemR) where
+
+import Base.Internal
+
+external data Mem a
+
+external sig pureMem : a -> Mem a
+external sig bindMem : Mem a -> (a -> Mem b) -> Mem b
+
+-- Runs a computation from the empty heap, which must be empty again at the
+-- end.
+external sig runMem : Mem a -> a
+
+instance Functor Mem where
+  def fmap f m = bindMem m (\x -> pureMem (f x))
+end
+
+instance Applicative Mem where
+  def pure = pureMem
+  def (<*>) mf mx = bindMem mf (\f -> bindMem mx (\x -> pureMem (f x)))
+end
+
+instance Monad Mem where
+  def bind = bindMem
+end
+
+-- Pairs of computations that are inverse to each other.
+data MemBij a b = MemBij (a -> Mem b) (b -> Mem a)
+
+sig fwdMem : MemBij a b -> a -> Mem b
+def fwdMem (MemBij f _) = f
+
+sig bwdMem : MemBij a b -> b -> Mem a
+def bwdMem (MemBij _ g) = g
+
+instance InternalArrowR MemBij where
+  def internalArr f g = MemBij (\x -> pureMem (f x)) (\y -> pureMem (g y))
+  def internalComp (MemBij f g) (MemBij h k) = MemBij (\x -> bindMem (f x) h) (\z -> bindMem (k z) g)
+  def internalFirst (MemBij f g) =
+    MemBij (\(a, x) -> bindMem (f a) (\b -> pureMem (b, x))) (\(b, x) -> bindMem (g b) (\a -> pureMem (a, x)))
+end
+
+instance InternalInvertibleArrowR MemBij where
+  def internalInvert (MemBij f g) = MemBij g f
+end
+
+instance InternalPinnableArrowR MemBij where
+  def internalPin h =
+    MemBij (\(s, a) -> bindMem (fwdMem (h s) a) (\b -> pureMem (s, b))) (\(s, b) -> bindMem (bwdMem (h s) b) (\a -> pureMem (s, a)))
+end
+
+effect MemR via MemBij
