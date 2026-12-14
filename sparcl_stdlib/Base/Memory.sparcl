@@ -1,7 +1,12 @@
--- A monad Mem over a hidden heap, and its reversible version MemR.
+-- A monad Mem over a hidden heap of mutable arrays, and its reversible
+-- version MemR.
 -- Declarations marked external are implemented by the processor.
 
-module Base.Memory (Mem, runMem, MemBij, fwdMem, bwdMem, MemR) where
+module Base.Memory (
+  Mem, runMem, MemBij, fwdMem, bwdMem, MemR,
+  IArray, generate, deleteIArray, readIArrayAt, lengthIArray, checkLengthIArray,
+  MArray, lengthMArray, checkLengthMArray, freeze, thaw, sliceAt, combineAt,
+  modifyMArrayAt, swapMArrayAt, newMArray, freeMArray, readMArrayAt, writeMArrayAt) where
 
 import Base.Internal
 
@@ -53,3 +58,62 @@ instance InternalPinnableArrowR MemBij where
 end
 
 effect MemR via MemBij
+
+-- Immutable arrays
+
+external data IArray a
+
+-- Checks backward that the elements are the generated ones.
+external sig generate : (a # p -> a # q -> Bool) -> Int -> (Int # r -> a) -> rev () -o rev (IArray a)
+
+sig deleteIArray : (a # p -> a # q -> Bool) -> Int -> (Int # r -> a) -> rev (IArray a) -o rev ()
+def deleteIArray eq n g = invertE (generate eq n g)
+
+-- Checks backward that the element is the one at the index.
+external sig readIArrayAt : (a # p -> a # q -> Bool) -> Int -> rev (IArray a) -o rev (a, IArray a)
+
+external sig lengthIArray : rev (IArray a) -o rev (Int, IArray a)
+
+sig checkLengthIArray : rev Int -o rev (IArray a) -o rev (IArray a)
+def checkLengthIArray n arr = invertE lengthIArray (rev (n, arr))
+
+-- Mutable arrays, as handles of slices of arrays in the heap
+
+external data MArray a
+
+external sig lengthMArray : rev (MArray a) -o rev (Int, MArray a)
+
+sig checkLengthMArray : rev Int -o rev (MArray a) -o rev (MArray a)
+def checkLengthMArray n arr = invertE lengthMArray (rev (n, arr))
+
+-- Removes a whole array from the heap.
+external sig freeze : rev (MArray a) -o MemR (IArray a)
+
+sig thaw : rev (IArray a) -o MemR (MArray a)
+def thaw = invertE freeze
+
+-- Splits a slice around the element at an index.
+external sig sliceAt : Int -> rev (MArray a) -o MemR (MArray a, a, MArray a)
+
+sig combineAt : Int -> rev (MArray a, a, MArray a) -o MemR (MArray a)
+def combineAt i = invertE (sliceAt i)
+
+sig modifyMArrayAt : Int -> (rev a -o rev a) -o rev (MArray a) -o MemR (MArray a)
+def modifyMArrayAt i f arr = bindR (sliceAt i arr) (\(rev* (l, x, r)) -> combineAt i (rev (l, f x, r)))
+
+sig swapMArrayAt : Int -> rev a -o rev (MArray a) -o MemR (a, MArray a)
+def swapMArrayAt i y arr =
+  bindR (sliceAt i arr) (\(rev* (l, x, r)) ->
+  bindR (combineAt i (rev (l, y, r))) (\arr' -> pureR (rev (x, arr'))))
+
+sig newMArray : (a # p -> a # q -> Bool) -> Int -> a -> rev () -o MemR (MArray a)
+def newMArray eq n x u = thaw (generate eq n (\_ -> x) u)
+
+sig freeMArray : (a # p -> a # q -> Bool) -> Int -> a -> rev (MArray a) -o MemR ()
+def freeMArray eq n x = invertE (newMArray eq n x)
+
+sig readMArrayAt : Int -> MArray a -> Mem a
+def readMArrayAt i arr = fmap (\(_, x, _) -> x) (fwdMem (unliftE (sliceAt i)) arr)
+
+sig writeMArrayAt : Int -> a -> MArray a -> Mem ()
+def writeMArrayAt i y arr = fmap (\_ -> ()) (fwdMem (unliftE (\(rev* (y', arr')) -> swapMArrayAt i y' arr')) (y, arr))

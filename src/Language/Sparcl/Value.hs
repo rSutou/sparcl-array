@@ -14,6 +14,7 @@ import Language.Sparcl.Name
 import Control.Monad (zipWithM)
 import Control.Monad.Fail
 import Control.Monad.Fix (MonadFix (..))
+import qualified Data.Vector as V
 import qualified Data.Vector.Mutable as MV
 import System.IO.Unsafe (unsafeInterleaveIO)
 
@@ -24,12 +25,17 @@ data Value
   | VRes !(Resources -> Eval Value) !(Value -> Eval Resources)
   | VResources !Resources
   | VHSt !HeapState
+  | VMArray !HeapStateAddr !Int !Int -- address, offset and length
+  | VIArray !(V.Vector Value)
 
 newtype Eval a = MkEval (ReaderT Int IO a) deriving (Functor, Applicative, Monad, MonadReader Int, MonadFix, MonadIO)
 
 eqCheck :: Value -> Value -> Maybe Bool
 eqCheck (VLit l1) (VLit l2) = Just (l1 == l2)
 eqCheck (VCon n1 vs1) (VCon n2 vs2) = fmap (((n1 == n2 && length vs1 == length vs2) &&) . and) (zipWithM eqCheck vs1 vs2)
+eqCheck (VIArray v1) (VIArray v2)
+  | V.length v1 == V.length v2 = fmap and (zipWithM eqCheck (V.toList v1) (V.toList v2))
+  | otherwise = Just False
 eqCheck _ _ = Nothing
 
 instance Show Value where
@@ -62,6 +68,8 @@ instance NFData Value where
   rnf (VRes _ _) = ()
   rnf (VResources h) = rnf h
   rnf (VHSt _) = ()
+  rnf (VMArray a o n) = rnf (a, o, n)
+  rnf (VIArray v) = rnf v
 
 instance Pretty Value where
   pprPrec _ (VCon c vs)
@@ -80,6 +88,11 @@ instance Pretty Value where
   pprPrec _ (VRes _ _) = D.text "<reversible computation>"
   pprPrec _ (VResources h) = pprResources h
   pprPrec _ (VHSt hs) = pprHeapState hs
+  pprPrec _ (VMArray a o n) =
+    D.text "<mutable array #" D.<> ppr a D.<> D.text "[" D.<> ppr o D.<> D.text ", " D.<> ppr (o + n) D.<> D.text ")>"
+  pprPrec _ (VIArray v)
+    | V.null v = D.text "[| |]"
+    | otherwise = D.align $ D.encloseSep (D.text "[| ") (D.text " |]") (D.text ", ") [pprPrec 0 e | e <- V.toList v]
 
 -- type Eval = ReaderT Int (Either String)
 
