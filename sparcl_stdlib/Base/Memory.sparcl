@@ -1,12 +1,13 @@
--- A monad Mem over a hidden heap of mutable arrays, and its reversible
--- version MemR.
+-- A monad Mem over a hidden heap of mutable arrays and references, and its
+-- reversible version MemR.
 -- Declarations marked external are implemented by the processor.
 
 module Base.Memory (
   Mem, runMem, MemBij, fwdMem, bwdMem, MemR,
   IArray, generate, deleteIArray, readIArrayAt, lengthIArray, checkLengthIArray,
   MArray, lengthMArray, checkLengthMArray, freeze, thaw, sliceAt, combineAt,
-  modifyMArrayAt, swapMArrayAt, newMArray, freeMArray, readMArrayAt, writeMArrayAt) where
+  modifyMArrayAt, swapMArrayAt, newMArray, freeMArray, readMArrayAt, writeMArrayAt,
+  Ref, RefHole, newRef, freeRef, takeRef, putRef, modifyRef, swapRef, readRef, writeRef) where
 
 import Base.Internal
 
@@ -117,3 +118,33 @@ def readMArrayAt i arr = fmap (\(_, x, _) -> x) (fwdMem (unliftE (sliceAt i)) ar
 
 sig writeMArrayAt : Int -> a -> MArray a -> Mem ()
 def writeMArrayAt i y arr = fmap (\_ -> ()) (fwdMem (unliftE (\(rev* (y', arr')) -> swapMArrayAt i y' arr')) (y, arr))
+
+-- References; a RefHole is a reference whose content is taken
+
+external data Ref a
+external data RefHole a
+
+-- Removes a reference from the heap.
+external sig freeRef : rev (Ref a) -o MemR a
+
+sig newRef : rev a -o MemR (Ref a)
+def newRef = invertE freeRef
+
+external sig takeRef : rev (Ref a) -o MemR (RefHole a, a)
+
+sig putRef : rev (RefHole a, a) -o MemR (Ref a)
+def putRef = invertE takeRef
+
+sig modifyRef : (rev a -o rev a) -o rev (Ref a) -o MemR (Ref a)
+def modifyRef f r = bindR (takeRef r) (\(rev* (h, x)) -> putRef (rev (h, f x)))
+
+sig swapRef : rev a -o rev (Ref a) -o MemR (a, Ref a)
+def swapRef y r =
+  bindR (takeRef r) (\(rev* (h, x)) ->
+  bindR (putRef (rev (h, y))) (\r' -> pureR (rev (x, r'))))
+
+sig readRef : Ref a -> Mem a
+def readRef r = fmap (\(_, x) -> x) (fwdMem (unliftE takeRef) r)
+
+sig writeRef : a -> Ref a -> Mem ()
+def writeRef y r = fmap (\_ -> ()) (fwdMem (unliftE (\(rev* (y', r')) -> swapRef y' r')) (y, r))

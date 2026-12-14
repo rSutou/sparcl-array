@@ -27,6 +27,7 @@ data Value
   | VHSt !HeapState
   | VMArray !HeapStateAddr !Int !Int -- address, offset and length
   | VIArray !(V.Vector Value)
+  | VRef !HeapStateAddr
 
 newtype Eval a = MkEval (ReaderT Int IO a) deriving (Functor, Applicative, Monad, MonadReader Int, MonadFix, MonadIO)
 
@@ -70,6 +71,7 @@ instance NFData Value where
   rnf (VHSt _) = ()
   rnf (VMArray a o n) = rnf (a, o, n)
   rnf (VIArray v) = rnf v
+  rnf (VRef a) = rnf a
 
 instance Pretty Value where
   pprPrec _ (VCon c vs)
@@ -93,6 +95,7 @@ instance Pretty Value where
   pprPrec _ (VIArray v)
     | V.null v = D.text "[| |]"
     | otherwise = D.align $ D.encloseSep (D.text "[| ") (D.text " |]") (D.text ", ") [pprPrec 0 e | e <- V.toList v]
+  pprPrec _ (VRef a) = D.text "<reference #" D.<> ppr a D.<> D.text ">"
 
 -- type Eval = ReaderT Int (Either String)
 

@@ -39,10 +39,12 @@ memoryValues =
     , (nameInMemory "lengthMArray", memLengthMArray)
     , (nameInMemory "freeze", memFreeze)
     , (nameInMemory "sliceAt", memSliceAt)
+    , (nameInMemory "freeRef", memFreeRef)
+    , (nameInMemory "takeRef", memTakeRef)
     ]
 
 memoryTypes :: S.Set Name
-memoryTypes = S.fromList (map nameInMemory ["Mem", "MArray", "IArray"])
+memoryTypes = S.fromList (map nameInMemory ["Mem", "MArray", "IArray", "Ref", "RefHole"])
 
 conMemBij :: Name
 conMemBij = nameInMemory "MemBij"
@@ -75,11 +77,21 @@ unIArray :: Value -> V.Vector Value
 unIArray (VIArray v) = v
 unIArray _ = cannotHappen $ text "Not an immutable array"
 
+unRef :: Value -> HeapStateAddr
+unRef (VRef a) = a
+unRef _ = cannotHappen $ text "Not a reference"
+
 lookupArray :: HeapStateAddr -> HeapState -> Eval (MV.IOVector Value)
 lookupArray a hs =
   lookupHeapState a hs >>= \case
     HSArray mv -> pure mv
     HSRef _ -> cannotHappen $ text "Not an array at" <+> ppr a
+
+lookupRef :: HeapStateAddr -> HeapState -> Eval Value
+lookupRef a hs =
+  lookupHeapState a hs >>= \case
+    HSRef v -> pure v
+    HSArray _ -> cannotHappen $ text "Not a reference at" <+> ppr a
 
 applyEq :: Value -> Value -> Value -> Eval Bool
 applyEq eq x y = do
@@ -236,3 +248,28 @@ memSliceAt = VFun $ \vi -> pure $ VFun $ \rx -> pure $ liftMem (fwd (unInt vi)) 
       mv <- lookupArray a1 hs
       liftIO $ MV.write mv (o1 + i) x
       pure (VMArray a1 o1 (n1 + n3 + 1), hs)
+
+-- | freeRef : rev (Ref a) -o MemR a
+memFreeRef :: Value
+memFreeRef = VFun $ \rx -> pure $ liftMem fwd bwd rx
+  where
+    fwd vr hs = do
+      let a = unRef vr
+      v <- lookupRef a hs
+      pure (v, removeHeapState a hs)
+    bwd v hs = do
+      let (hs', a) = extendHeapState (HSRef v) hs
+      pure (VRef a, hs')
+
+-- | takeRef : rev (Ref a) -o MemR (RefHole a, a)
+memTakeRef :: Value
+memTakeRef = VFun $ \rx -> pure $ liftMem fwd bwd rx
+  where
+    fwd vr hs = do
+      v <- lookupRef (unRef vr) hs
+      pure (pair vr v, hs)
+    bwd vp hs = do
+      let (vh, v) = unPair vp
+      let a = unRef vh
+      _ <- lookupRef a hs
+      pure (VRef a, updateHeapState a (HSRef v) hs)
