@@ -14,7 +14,7 @@ import qualified Data.Vector.Mutable as MV
 import Control.Monad (unless)
 import Control.Monad.IO.Class (liftIO)
 
-import Language.Sparcl.EffectImpl (applyV, unPair, unRes, unResources)
+import Language.Sparcl.EffectImpl (applyV, unPair, unRes)
 import Language.Sparcl.Exception (cannotHappen, rtError)
 import Language.Sparcl.Literal
 import Language.Sparcl.Name
@@ -37,10 +37,10 @@ memoryValues =
     , (nameInMemory "readIArrayAt", memReadIArrayAt)
     , (nameInMemory "lengthIArray", memLengthIArray)
     , (nameInMemory "lengthMArray", memLengthMArray)
-    , (nameInMemory "freeze", memFreeze)
-    , (nameInMemory "sliceAt", memSliceAt)
-    , (nameInMemory "freeRef", memFreeRef)
-    , (nameInMemory "takeRef", memTakeRef)
+    , (nameInMemory "freezeBij", memFreezeBij)
+    , (nameInMemory "sliceAtBij", memSliceAtBij)
+    , (nameInMemory "freeRefBij", memFreeRefBij)
+    , (nameInMemory "takeRefBij", memTakeRefBij)
     ]
 
 memoryTypes :: S.Set Name
@@ -103,20 +103,13 @@ checkIndex s i n =
   unless (0 <= i && i < n) $
     rtError $ text s <> text ": the index" <+> ppr i <+> text "is out of range for the length" <+> ppr n
 
--- | The computation of MemR made from a rev value and operations on the heap,
---   as liftE makes it from a MemBij.
-liftMem :: (Value -> HeapState -> Eval (Value, HeapState)) -> (Value -> HeapState -> Eval (Value, HeapState)) -> Value -> Value
-liftMem opF opB rx = VCon conMemBij [fwd, bwd]
+-- | The MemBij made of operations on the heap.
+memBij :: (Value -> HeapState -> Eval (Value, HeapState)) -> (Value -> HeapState -> Eval (Value, HeapState)) -> Value
+memBij opF opB = VCon conMemBij [VFun (pure . mem opF), VFun (pure . mem opB)]
   where
-    (f, b) = unRes rx
-    fwd = VFun $ \vr -> pure $ VFun $ \vh -> do
-      va <- f (unResources vr)
-      (vb, hs) <- opF va (unHeapState vh)
-      pure $ pair vb (VHSt hs)
-    bwd = VFun $ \vb -> pure $ VFun $ \vh -> do
-      (va, hs) <- opB vb (unHeapState vh)
-      r <- b va
-      pure $ pair (VResources r) (VHSt hs)
+    mem op v = VFun $ \vh -> do
+      (v', hs) <- op v (unHeapState vh)
+      pure $ pair v' (VHSt hs)
 
 -- A computation of Mem a is a function from a heap state to a pair of a value
 -- of a and a heap state.
@@ -212,9 +205,9 @@ memLengthMArray = VFun $ \ra -> do
         ba va
   pure $ VRes f' b'
 
--- | freeze : rev (MArray a) -o MemR (IArray a)
-memFreeze :: Value
-memFreeze = VFun $ \rx -> pure $ liftMem fwd bwd rx
+-- | freezeBij : MemBij (MArray a) (IArray a)
+memFreezeBij :: Value
+memFreezeBij = memBij fwd bwd
   where
     fwd va hs = do
       let (a, _, n) = unMArray va
@@ -229,9 +222,9 @@ memFreeze = VFun $ \rx -> pure $ liftMem fwd bwd rx
       let (hs', a) = extendHeapState (HSArray mv) hs
       pure (VMArray a 0 (V.length iv), hs')
 
--- | sliceAt : Int -> rev (MArray a) -o MemR (MArray a, a, MArray a)
-memSliceAt :: Value
-memSliceAt = VFun $ \vi -> pure $ VFun $ \rx -> pure $ liftMem (fwd (unInt vi)) (bwd (unInt vi)) rx
+-- | sliceAtBij : Int -> MemBij (MArray a) (MArray a, a, MArray a)
+memSliceAtBij :: Value
+memSliceAtBij = VFun $ \vi -> pure $ memBij (fwd (unInt vi)) (bwd (unInt vi))
   where
     fwd i va hs = do
       let (a, o, n) = unMArray va
@@ -249,9 +242,9 @@ memSliceAt = VFun $ \vi -> pure $ VFun $ \rx -> pure $ liftMem (fwd (unInt vi)) 
       liftIO $ MV.write mv (o1 + i) x
       pure (VMArray a1 o1 (n1 + n3 + 1), hs)
 
--- | freeRef : rev (Ref a) -o MemR a
-memFreeRef :: Value
-memFreeRef = VFun $ \rx -> pure $ liftMem fwd bwd rx
+-- | freeRefBij : MemBij (Ref a) a
+memFreeRefBij :: Value
+memFreeRefBij = memBij fwd bwd
   where
     fwd vr hs = do
       let a = unRef vr
@@ -261,9 +254,9 @@ memFreeRef = VFun $ \rx -> pure $ liftMem fwd bwd rx
       let (hs', a) = extendHeapState (HSRef v) hs
       pure (VRef a, hs')
 
--- | takeRef : rev (Ref a) -o MemR (RefHole a, a)
-memTakeRef :: Value
-memTakeRef = VFun $ \rx -> pure $ liftMem fwd bwd rx
+-- | takeRefBij : MemBij (Ref a) (RefHole a, a)
+memTakeRefBij :: Value
+memTakeRefBij = memBij fwd bwd
   where
     fwd vr hs = do
       v <- lookupRef (unRef vr) hs

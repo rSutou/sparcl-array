@@ -56,6 +56,9 @@ effect MemR via MemBij
 The instances of the classes of `Base.Internal` for `MemBij` are written in Sparcl with `pureMem` and `bindMem`, as those for `Bij` in `Base.Internal`; `internalArr (Bij f g)` makes the computations `pure (f x)` and `pure (g y)`.
 The effect declaration makes the instances of `EffectR`, `InvertibleEffectR`, `PinnableEffectR` and `LiftableEffectR MemR MemBij`.
 
+The primitive operations on the heap are values of `MemBij`, implemented by the processor: `freezeBij`, `sliceAtBij`, `freeRefBij` and `takeRefBij`, which are not exported.
+The module defines the operations of `MemR` by `liftE`, as `sliceAt i = liftE (sliceAtBij i)`; `unliftE` gives the arrows back.
+
 The constructor `MemBij` is exported, so a user can lift any pair of computations with `liftE`:
 
 ```
@@ -99,9 +102,9 @@ Slicing makes new handles and does not copy.
 
 | Value | Type | |
 | --- | --- | --- |
-| `freeze` | `rev (MArray a) -o MemR (IArray a)` | external; copies a whole array out of the heap and removes it |
+| `freeze` | `rev (MArray a) -o MemR (IArray a)` | `liftE` of an external `MemBij`; copies a whole array out of the heap and removes it |
 | `thaw` | `rev (IArray a) -o MemR (MArray a)` | the inverse of `freeze`: copies an array into the heap |
-| `sliceAt` | `Int -> rev (MArray a) -o MemR (MArray a, a, MArray a)` | external; splits a slice around the element at an index, which it reads forward and writes back backward |
+| `sliceAt` | `Int -> rev (MArray a) -o MemR (MArray a, a, MArray a)` | `liftE` of an external `MemBij`; splits a slice around the element at an index, which it reads forward and writes back backward |
 | `combineAt` | `Int -> rev (MArray a, a, MArray a) -o MemR (MArray a)` | the inverse of `sliceAt` |
 | `lengthMArray` | `rev (MArray a) -o rev (Int, MArray a)` | external; the length of the handle |
 | `checkLengthMArray` | `rev Int -o rev (MArray a) -o rev (MArray a)` | the inverse of `lengthMArray` |
@@ -124,9 +127,9 @@ References
 
 | Value | Type | |
 | --- | --- | --- |
-| `freeRef` | `rev (Ref a) -o MemR a` | external; removes a reference from the heap |
+| `freeRef` | `rev (Ref a) -o MemR a` | `liftE` of an external `MemBij`; removes a reference from the heap |
 | `newRef` | `rev a -o MemR (Ref a)` | the inverse of `freeRef` |
-| `takeRef` | `rev (Ref a) -o MemR (RefHole a, a)` | external; reads the content forward and writes it back backward |
+| `takeRef` | `rev (Ref a) -o MemR (RefHole a, a)` | `liftE` of an external `MemBij`; reads the content forward and writes it back backward |
 | `putRef` | `rev (RefHole a, a) -o MemR (Ref a)` | the inverse of `takeRef` |
 | `modifyRef` | `(rev a -o rev a) -o rev (Ref a) -o MemR (Ref a)` | by `takeRef` and `putRef` |
 | `swapRef` | `rev a -o rev (Ref a) -o MemR (a, Ref a)` | by `takeRef` and `putRef` |
@@ -181,7 +184,7 @@ Implementation
 | Part | Files | Contents |
 | --- | --- | --- |
 | Module | `sparcl_stdlib/Base/Memory.sparcl` | the declarations, instances and the operations defined in Sparcl |
-| Primitives | `MemoryImpl.hs` | the external values of `Base.Memory`; the operations of `MemR` are built as `liftE` builds them from a `MemBij` (`liftMem`) |
+| Primitives | `MemoryImpl.hs` | the external values of `Base.Memory`; the operations on the heap are values of `MemBij` (`memBij`) |
 | Values | `Value.hs` | `VHSt`, `VMArray`, `VIArray`, `VRef`; `HeapState` and its operations; printing; `eqCheck` |
 | Tables | `Module.hs` | `memoryValues` and `memoryTypes` in `primitiveValues` and `primitiveTypes` |
 | Package | `sparcl.cabal` | the dependency `vector` |

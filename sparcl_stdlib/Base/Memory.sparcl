@@ -88,13 +88,19 @@ sig checkLengthMArray : rev Int -o rev (MArray a) -o rev (MArray a)
 def checkLengthMArray n arr = invertE lengthMArray (rev (n, arr))
 
 -- Removes a whole array from the heap.
-external sig freeze : rev (MArray a) -o MemR (IArray a)
+external sig freezeBij : MemBij (MArray a) (IArray a)
+
+sig freeze : rev (MArray a) -o MemR (IArray a)
+def freeze = liftE freezeBij
 
 sig thaw : rev (IArray a) -o MemR (MArray a)
 def thaw = invertE freeze
 
 -- Splits a slice around the element at an index.
-external sig sliceAt : Int -> rev (MArray a) -o MemR (MArray a, a, MArray a)
+external sig sliceAtBij : Int -> MemBij (MArray a) (MArray a, a, MArray a)
+
+sig sliceAt : Int -> rev (MArray a) -o MemR (MArray a, a, MArray a)
+def sliceAt i = liftE (sliceAtBij i)
 
 sig combineAt : Int -> rev (MArray a, a, MArray a) -o MemR (MArray a)
 def combineAt i = invertE (sliceAt i)
@@ -125,12 +131,18 @@ external data Ref a
 external data RefHole a
 
 -- Removes a reference from the heap.
-external sig freeRef : rev (Ref a) -o MemR a
+external sig freeRefBij : MemBij (Ref a) a
+
+sig freeRef : rev (Ref a) -o MemR a
+def freeRef = liftE freeRefBij
 
 sig newRef : rev a -o MemR (Ref a)
 def newRef = invertE freeRef
 
-external sig takeRef : rev (Ref a) -o MemR (RefHole a, a)
+external sig takeRefBij : MemBij (Ref a) (RefHole a, a)
+
+sig takeRef : rev (Ref a) -o MemR (RefHole a, a)
+def takeRef = liftE takeRefBij
 
 sig putRef : rev (RefHole a, a) -o MemR (Ref a)
 def putRef = invertE takeRef

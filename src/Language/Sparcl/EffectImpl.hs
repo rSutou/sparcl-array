@@ -5,7 +5,6 @@ module Language.Sparcl.EffectImpl (
   applyV,
   unPair,
   unRes,
-  unResources,
 ) where
 
 import qualified Data.Map as M
