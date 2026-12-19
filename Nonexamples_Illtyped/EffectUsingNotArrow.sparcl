@@ -4,6 +4,6 @@
 
 import Base.Internal
 
-data Bij a b = Bij (a -> b) (b -> a)
+data MyBij a b = MyBij (a -> b) (b -> a)
 
-effect R via Bij using eqInt
+effect R via MyBij using eqInt

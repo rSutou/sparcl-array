@@ -3,6 +3,6 @@
 
 import Base.Internal
 
-data Bij a b = Bij (a -> b) (b -> a)
+data MyBij a b = MyBij (a -> b) (b -> a)
 
-effect R via Bij
+effect R via MyBij

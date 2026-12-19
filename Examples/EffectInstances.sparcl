@@ -3,36 +3,36 @@
 
 import Base.Internal
 
-data Bij a b = Bij (a -> b) (b -> a)
+data MyBij a b = MyBij (a -> b) (b -> a)
 
-sig fwdB : Bij a b -> a -> b
-def fwdB (Bij f _) = f
+sig fwdB : MyBij a b -> a -> b
+def fwdB (MyBij f _) = f
 
-sig bwdB : Bij a b -> b -> a
-def bwdB (Bij _ g) = g
+sig bwdB : MyBij a b -> b -> a
+def bwdB (MyBij _ g) = g
 
-instance bijArr : InternalArrowR Bij where
-    def internalArr f g = Bij f g
-    def internalComp (Bij f g) (Bij h k) = Bij (\x -> h (f x)) (\z -> g (k z))
-    def internalFirst (Bij f g) = Bij (\(a, x) -> (f a, x)) (\(b, x) -> (g b, x))
+instance bijArr : InternalArrowR MyBij where
+    def internalArr (Bij f g) = MyBij f g
+    def internalComp (MyBij f g) (MyBij h k) = MyBij (\x -> h (f x)) (\z -> g (k z))
+    def internalFirst (MyBij f g) = MyBij (\(a, x) -> (f a, x)) (\(b, x) -> (g b, x))
 end
 
-instance bijInv : InternalInvertibleArrowR Bij where
-    def internalInvert (Bij f g) = Bij g f
+instance bijInv : InternalInvertibleArrowR MyBij where
+    def internalInvert (MyBij f g) = MyBij g f
 end
 
-instance bijPin : InternalPinnableArrowR Bij where
-    def internalPin h = Bij (\(s, a) -> (s, fwdB (h s) a)) (\(s, b) -> (s, bwdB (h s) b))
+instance bijPin : InternalPinnableArrowR MyBij where
+    def internalPin h = MyBij (\(s, a) -> (s, fwdB (h s) a)) (\(s, b) -> (s, bwdB (h s) b))
 end
 
 -- All three instances found by search.
-effect RB via Bij
+effect RB via MyBij
 
 -- InternalArrowR taken from the superclass field of the listed instance.
-effect RB2 via Bij using bijInv
+effect RB2 via MyBij using bijInv
 
 -- The listed instances; the class of each is read from its type.
-effect RB3 via Bij using bijPin, bijArr
+effect RB3 via MyBij using bijPin, bijArr
 
 sig swapRB : rev (a, b) -o RB (b, a)
 def swapRB (rev* (x, y)) = pureR (rev (y, x))
@@ -66,7 +66,7 @@ end
 data StBij s a b = StBij ((s, a) -> (s, b)) ((s, b) -> (s, a))
 
 instance stArr : InternalArrowR (StBij s) where
-    def internalArr f g = StBij (\(s, a) -> (s, f a)) (\(s, b) -> (s, g b))
+    def internalArr (Bij f g) = StBij (\(s, a) -> (s, f a)) (\(s, b) -> (s, g b))
     def internalComp (StBij f g) (StBij h k) = StBij (\p -> h (f p)) (\q -> g (k q))
     def internalFirst (StBij f g) =
         StBij (\(s, (a, x)) -> case f (s, a) of (s1, b) -> (s1, (b, x)) end)
@@ -79,7 +79,7 @@ sig unChecked : Checked s a b -> StBij s a b
 def unChecked (Checked f) = f
 
 instance {{Eq s}} -> InternalArrowR (Checked s) where
-    def internalArr f g = Checked (internalArr f g)
+    def internalArr b = Checked (internalArr b)
     def internalComp f g = Checked (internalComp (unChecked f) (unChecked g))
     def internalFirst f = Checked (internalFirst (unChecked f))
 end

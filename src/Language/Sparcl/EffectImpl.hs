@@ -58,11 +58,9 @@ applyV :: Value -> Value -> Eval Value
 applyV (VFun f) v = f v
 applyV _ _ = cannotHappen $ text "applyV: not a function"
 
--- | @internalArr fwd bwd@, given @internalArr@ as the first argument.
+-- | @internalArr (Bij fwd bwd)@, given @internalArr@ as the first argument.
 arrV :: Value -> (Value -> Eval Value) -> (Value -> Eval Value) -> Eval Value
-arrV arr fwd bwd = do
-  arr' <- applyV arr (VFun fwd)
-  applyV arr' (VFun bwd)
+arrV arr fwd bwd = applyV arr (VCon conBij [VFun fwd, VFun bwd])
 
 -- | @internalComp x y@, given @internalComp@ as the first argument.
 compV :: Value -> Value -> Value -> Eval Value

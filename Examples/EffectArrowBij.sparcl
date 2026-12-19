@@ -1,9 +1,7 @@
--- An implementation of the arrows of Base.Internal by pairs of functions
--- (forward and backward).
+-- The arrows of Base.Internal implemented by Bij, pairs of a function and its
+-- inverse.
 
 import Base.Internal
-
-data Bij a b = Bij (a -> b) (b -> a)
 
 sig fwdB : Bij a b -> a -> b
 def fwdB (Bij f _) = f
@@ -11,25 +9,11 @@ def fwdB (Bij f _) = f
 sig bwdB : Bij a b -> b -> a
 def bwdB (Bij _ g) = g
 
-instance InternalArrowR Bij where
-    def internalArr f g = Bij f g
-    def internalComp (Bij f g) (Bij h k) = Bij (\x -> h (f x)) (\z -> g (k z))
-    def internalFirst (Bij f g) = Bij (\(a, x) -> (f a, x)) (\(b, x) -> (g b, x))
-end
-
-instance InternalInvertibleArrowR Bij where
-    def internalInvert (Bij f g) = Bij g f
-end
-
-instance InternalPinnableArrowR Bij where
-    def internalPin h = Bij (\(s, a) -> (s, fwdB (h s) a)) (\(s, b) -> (s, bwdB (h s) b))
-end
-
 sig inc : Bij Int Int
-def inc = internalArr (\x -> x + 1) (\y -> y - 1)
+def inc = internalArr (Bij (\x -> x + 1) (\y -> y - 1))
 
 sig addS : Bij (Int, Int) (Int, Int)
-def addS = internalPin (\s -> internalArr (\x -> x + s) (\y -> y - s))
+def addS = internalPin (\s -> internalArr (Bij (\x -> x + s) (\y -> y - s)))
 
 def t1 = fwdB (internalComp inc inc) 10
 def t2 = bwdB (internalComp inc inc) 12

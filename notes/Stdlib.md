@@ -89,8 +89,10 @@ The standard module `Base.Internal`
 Unlike `Base`, it is not imported implicitly: it declares the classes of arrows over the contents of `rev` from which an effect over `rev` is implemented, and only modules implementing effects need them.
 
 ```
+data Bij a b = Bij (a -> b) (b -> a)
+
 class InternalArrowR arr where
-  sig internalArr : (a -> b) -> (b -> a) -> arr a b
+  sig internalArr : Bij a b -> arr a b
   sig internalComp : arr a b -> arr b c -> arr a c
   sig internalFirst : arr a b -> arr (a, x) (b, x)
 end
@@ -104,11 +106,13 @@ class InternalPinnableArrowR arr extends InternalArrowR arr where
 end
 ```
 
-* `internalArr` makes an arrow from a function and its inverse; that they are inverse is not checked, as for `lift`.
+* `Bij f g` pairs a function `f` and its inverse `g`; that they are inverse is not checked, as for `lift`.
+  This is the only unchecked step besides the instances themselves: the methods make arrows from such pairs, and are correct when the pairs and the instances are.
+* `internalArr` makes an arrow from a `Bij`.
 * `internalComp` composes arrows, and `internalFirst` applies an arrow to the first component of a pair.
 * `internalInvert` inverts an arrow; `internalPin` chooses the arrow applied to the second component by the value of the first, as `pin` does.
 
-`Examples/EffectArrowBij.sparcl` implements them by pairs of functions (forward and backward) and evaluates some arrows.
+`Base.Internal` has instances of the three classes for `Bij` itself, where `internalArr` is the identity; `Examples/EffectArrowBij.sparcl` evaluates some of their arrows.
 An effect declaration makes an effect over `rev` from instances of these classes; see `notes/Effect.md`.
 
 

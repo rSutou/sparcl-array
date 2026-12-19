@@ -53,7 +53,7 @@ data MemBij a b = MemBij (a -> Mem b) (b -> Mem a)
 effect MemR via MemBij
 ```
 
-The instances of the classes of `Base.Internal` for `MemBij` are written in Sparcl with `pureMem` and `bindMem`, as those of `Bij` in `Examples/EffectRun.sparcl`.
+The instances of the classes of `Base.Internal` for `MemBij` are written in Sparcl with `pureMem` and `bindMem`, as those for `Bij` in `Base.Internal`; `internalArr (Bij f g)` makes the computations `pure (f x)` and `pure (g y)`.
 The effect declaration makes the instances of `EffectR`, `InvertibleEffectR`, `PinnableEffectR` and `LiftableEffectR MemR MemBij`.
 
 The constructor `MemBij` is exported, so a user can lift any pair of computations with `liftE`:

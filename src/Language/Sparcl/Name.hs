@@ -234,6 +234,11 @@ nameClassInternalArrowR = nameInInternal "InternalArrowR"
 nameClassInternalInvertibleArrowR = nameInInternal "InternalInvertibleArrowR"
 nameClassInternalPinnableArrowR = nameInInternal "InternalPinnableArrowR"
 
+-- | The constructor of pairs of a function and its inverse, which
+--   @internalArr@ takes.
+conBij :: Name
+conBij = nameInInternal "Bij"
+
 nameInInternal :: String -> Name
 nameInInternal s = let bn = User s in Original baseInternalModule bn (Qual baseInternalModule bn)
 
