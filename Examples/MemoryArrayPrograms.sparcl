@@ -1,6 +1,5 @@
--- Programs on arrays of Base.Memory, after the array examples of the
--- earlier implementation: reversal, and a map whose recursion branches with
--- rcaseMFun.
+-- Programs on arrays of Base.Memory: reversal, and a map whose recursion
+-- branches with rcaseMFun.
 
 import Base.Memory
 

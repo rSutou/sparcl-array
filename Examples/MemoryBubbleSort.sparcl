@@ -1,6 +1,5 @@
--- Reversible bubble sort on arrays of Base.Memory, after the example bsort4
--- of the earlier implementation. A second array records the swaps, so that
--- the sort can be run backward.
+-- Reversible bubble sort on arrays of Base.Memory. A second array records the
+-- swaps, so that the sort can be run backward.
 
 import Base.Memory
 
